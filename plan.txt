@@ -1,0 +1,439 @@
+# CONTROL — Plan detallado de producto, UX/UI, arquitectura y roles
+
+**Versión:** 1.0
+**Autor:** ChatGPT (entregable generado a petición del cliente)
+**Objetivo:** Convertir el boceto PDF "CONTROL" en una aplicación web robusta, modular y escalable para gestión de proyectos/obras, con front-end en **React** y un backend REST/GraphQL. Este documento especifica UX, estructura, roles, modelos de datos, API mínima, arquitectura técnica, y roadmap de lanzamiento (MVP y fases posteriores).
+
+---
+
+## Índice
+
+1. Visión general y objetivos
+2. Público objetivo y casos de uso principales
+3. Alcance (MVP vs Fases)
+4. Roles y matriz de permisos
+5. Arquitectura de alto nivel
+6. Modelos de datos (esquema relacional propuesto)
+7. API — endpoints esenciales (REST) y contratos básicos
+8. Estructura del front-end (React + TypeScript) y librerías recomendadas
+9. UX / UI — patrones, navegación y wireframes conceptuales
+10. Pantallas clave (detalladas)
+11. Gestión de documentos y archivos
+12. Seguridad, auditoría y conformidad
+13. Observabilidad, backups y mantenimiento
+14. Tests, CI/CD y despliegue
+15. Roadmap de lanzamiento y backlog priorizado
+16. Criterios de aceptación y métricas de éxito
+17. Apéndice: ejemplos de payloads y queries
+
+---
+
+# 1. Visión general y objetivos
+
+**Producto:** Sistema para gestionar proyectos de obra, control de presupuesto, avances, documentación y pagos para empresas constructoras y contratistas.
+
+**Objetivos principales:**
+
+* Dar visibilidad en tiempo real del avance físico y financiero de cada proyecto.
+* Reducir fricción entre operativa de obra y administración (presupuestos, pagos, nómina, impuestos).
+* Centralizar archivos (planos, renders, comprobantes) y vincularlos a partidas y semanas.
+* Permitir control de autorizaciones y flujos de pago.
+* Escalar a multi-empresa / multi-sede.
+
+# 2. Público objetivo y casos de uso
+
+**Usuarios objetivo:**
+
+* Empresas constructoras medianas y pequeñas.
+* Contratistas y subcontratistas.
+* Contadores y departamentos financieros.
+* Supervisores de obra.
+* Clientes / propietarios que requieren seguimiento.
+
+**Casos de uso críticos:**
+
+* Crear y autorizar presupuestos y partidas.
+* Registrar facturas, recibos y gastos asociados a partidas.
+* Consultar avance programado vs real y detectar retrasos.
+* Generar reportes y exportar presupuestos con archivos adjuntos.
+* Gestionar catálogos de insumos, proveedores y contratistas.
+
+# 3. Alcance (MVP y fases posteriores)
+
+**MVP (características mínimas para poner en producción / entregar valor):**
+
+* Autenticación de usuarios con roles básicos.
+* Dashboard con tarjetas: Proyectos activos, Pendientes de pago, Notificaciones.
+* CRUD de Proyectos.
+* Presupuesto por proyecto (crear/editar partidas, totales, IVA).
+* Registro de gastos e ingresos básicos, con adjuntos.
+* Gestión de documentos (subir/preview PDF/JPG/DWG).
+* Avance de obra por partidas (programado vs real, % avance).
+* Roles: Admin, Project Manager, Contabilidad, Supervisor.
+* Reporte básico de avance y exportar presupuesto a PDF.
+
+**Fase 1 (post-MVP):**
+
+* Workflow de autorizaciones (approvals) para egresos y pagos.
+* Integración con pasarela de pagos / generación de recibos.
+* Control avanzado de proveedores / contratistas y contratos por partida.
+* Dashboards personalizados y filtros avanzados.
+
+**Fase 2 (escala y optimización):**
+
+* Multiempresa / multi-sede, permisos por empresa.
+* Integración contable (exportar a sistema contable o conexión API con contabilidad local).
+* Reportes fiscales y exportación de pólizas.
+* Móvil (PWA) y offline básico para supervisores en obra.
+* Machine learning para detección de desviaciones presupuestales (alertas predictivas).
+
+# 4. Roles y matriz de permisos
+
+**Roles propuestos:**
+
+* **Super Admin**: acceso a todo, gestión de empresas, facturación, usuarios.
+* **Admin de Empresa**: gestiona usuarios, configuraciones fiscales y certezas de empresa.
+* **Project Manager (PM)**: crea/gestiona proyectos, presupuestos, autoriza avances.
+* **Supervisor de Obra**: registra avances, carga fotos y documentos, reporta retrasos.
+* **Contabilidad / Finanzas**: gestiona gastos, pagos, nómina, exportaciones contables.
+* **Contratista**: acceso limitado a partidas asignadas, subir comprobantes y reportes.
+* **Cliente (read-only)**: acceso a tablero público del proyecto (lectura de progreso y documentos autorizados).
+
+**Matriz simplificada (permiso por módulo):**
+
+* Proyectos: PM (CRU), Admin (CRU/D), Supervisor (R/Update avances)
+* Presupuesto: PM (CRU), Contabilidad (R/Update pagado), Admin (CRU/D)
+* Gastos: Contabilidad (CRU), PM (R/Aprobar), Admin (CRU/D)
+* Documentos: Supervisor/PM (upload), Contabilidad (upload/verify), Cliente (view only si autorizado)
+* Usuarios: Admin/SuperAdmin (CRU/D)
+
+# 5. Arquitectura de alto nivel
+
+**Stack recomendado:**
+
+* Frontend: React + TypeScript, React Router, React Query, Tailwind CSS, Vite.
+* Backend: Node.js (NestJS o Express + TypeScript) o Python (FastAPI) — recomendado **NestJS** por estructura similar a enterprise.
+* DB: PostgreSQL (esquema relacional).
+* File storage: S3-compatible (AWS S3, DigitalOcean Spaces).
+* Cache / Jobs: Redis / BullMQ para procesos asincrónicos (notificaciones, generación de PDFs).
+* Auth: JWT + OAuth2 (si se integra con Google / SSO), 2FA opcional.
+* Hosting: Backend en AWS (ECS/Fargate) o DigitalOcean App Platform; Frontend en Vercel/Netlify.
+* CI/CD: GitHub Actions.
+
+**Diagrama de componentes (conceptual):**
+
+* Frontend (React) ↔ API Gateway (REST/GraphQL) ↔ Backend microservicios ↔ DB / File Storage / Redis
+
+# 6. Modelos de datos (esquema relacional propuesto)
+
+> Tablas principales (campos clave; PK = id UUID)
+
+* **companies**: id, name, rfc, address, email, phone, logo_url, fiscal_data JSON
+* **users**: id, company_id, name, email, password_hash, role, phone, last_login
+* **projects**: id, company_id, name, status, budget_total, start_date, end_date, address, client_id
+* **budgets**: id, project_id, type (normal|adicional|extra), total, iva, created_by, approved_by
+* **budget_items**: id, budget_id, code, name, description, quantity, unit, unit_price, subtotal, c_partida (categoría)
+* **expenses**: id, project_id, budget_item_id, contractor_id, amount, date, type, status (pendiente|autorizado|pagado), attachments JSON
+* **contracts**: id, project_id, contractor_id, amount, type, start_date, end_date, file_url
+* **contractors**: id, company_id, name, rfc, contact, documents JSON
+* **documents**: id, project_id, doc_type, file_url, uploaded_by, meta JSON
+* **progress_reports**: id, project_id, week, planned_amount, real_amount, percent, notes, attachments
+* **notifications**: id, user_id, type, payload JSON, read_at
+* **audit_logs**: id, user_id, action, resource_type, resource_id, before JSON, after JSON, created_at
+
+> Índices y constraints
+
+* Índices por project_id, budget_id, contractor_id.
+* Constraint para evitar gastos > presupuesto por partida (comprobación en backend).
+
+# 7. API — endpoints esenciales (REST)
+
+**Autenticación**
+
+* `POST /api/auth/login` {email,password} -> {token, refreshToken, user}
+* `POST /api/auth/refresh` {refreshToken} -> {token}
+
+**Usuarios**
+
+* `GET /api/users` (Admin)
+* `POST /api/users`
+* `PUT /api/users/:id`
+* `DELETE /api/users/:id`
+
+**Proyectos**
+
+* `GET /api/projects` (filtros: status, company, search)
+* `POST /api/projects` {name, company_id, start_date, end_date,...}
+* `GET /api/projects/:id`
+* `PUT /api/projects/:id`
+* `DELETE /api/projects/:id`
+
+**Presupuestos**
+
+* `GET /api/projects/:projectId/budgets`
+* `POST /api/projects/:projectId/budgets`
+* `GET /api/budgets/:id`
+* `PUT /api/budgets/:id`
+* `POST /api/budgets/:id/items` (crear partidas)
+
+**Gastos**
+
+* `GET /api/projects/:projectId/expenses`
+* `POST /api/projects/:projectId/expenses` {amount, budget_item_id, attachments}
+* `PUT /api/expenses/:id` (cambiar estado: aprobar/pagar)
+
+**Documentos**
+
+* `POST /api/projects/:projectId/documents` (multipart upload)
+* `GET /api/projects/:projectId/documents`
+
+**Avances**
+
+* `POST /api/projects/:projectId/progress` {week, planned, real, percent, attachments}
+* `GET /api/projects/:projectId/progress` (rangos)
+
+**Reportes**
+
+* `GET /api/reports/project-summary/:projectId` -> JSON con totales, % avance, desviaciones
+* `GET /api/reports/export-budget/:projectId` -> PDF (job async)
+
+**Notas de diseño de API**
+
+* Todas las mutaciones que modifiquen dinero requieren un campo `reason` y el usuario debe tener permiso.
+* Operaciones de archivo devuelven `upload_url` prefirmado y luego `POST /api/documents/complete`.
+
+# 8. Estructura del front-end (React + TypeScript)
+
+**Principios:**
+
+* Componentes atómicos y reutilizables.
+* Tipado fuerte (TypeScript).
+* Data fetching con React Query (caching, revalidación, retries).
+* State local con hooks y global con Context + React Query/ Zustand si es necesario.
+* Estilos con Tailwind CSS.
+
+**Dependencias mínimas recomendadas:**
+
+* react, react-dom, react-router-dom
+* typescript
+* @tanstack/react-query
+* axios
+* tailwindcss
+* clsx
+* react-hook-form (formularios)
+* zod (validaciones)
+* date-fns
+* react-dropzone (upload)
+* recharts o chart.js (gráficas)
+
+**Estructura de archivos (sugerida):**
+
+```
+/src
+  /api         # llamadas a la API (axios clients, hooks de react-query)
+  /components  # átomos, moléculas, layouts
+  /pages       # rutas de página (Dashboard, Project, Budget...)
+  /hooks       # custom hooks
+  /contexts    # AuthContext, UIContext
+  /utils
+  /styles
+  /assets
+  main.tsx
+  App.tsx
+```
+
+**Routing (ejemplo):**
+
+* `/login`
+* `/register`
+* `/dashboard`
+* `/projects`
+* `/projects/:id`
+* `/projects/:id/budget`
+* `/projects/:id/expenses`
+* `/projects/:id/documents`
+* `/settings`
+
+# 9. UX / UI — patrones y navegación
+
+**Guía breve de UX:**
+
+* Layout principal: **sidebar izquierda** con navegación y **topbar** con búsqueda, notificaciones y perfil.
+* Dashboard con 3 columnas responsivas: KPIs, lista de proyectos y sección de alerts/pendientes.
+* Tipografía: clara y legible (Inter o Roboto).
+* Colores (propuesta): paleta sobria, fondo claro, acento verde/azul para éxito, naranja para warning, rojo para errores.
+* Accesibilidad: contraste ≥ 4.5, labels en inputs, navegación por teclado, elementos focus visibles.
+
+**Patrones UX clave:**
+
+* *Progressive disclosure*: mostrar resúmenes y permitir profundizar.
+* *Inline validation*: validar montos y archivos antes de enviar.
+* *Confirm dialogues*: para borrar o autorizar gastos.
+* *Bulk actions*: permitir autorizar varios gastos a la vez.
+
+# 10. Pantallas clave (detalladas)
+
+> A continuación se describen pantallas y sus componentes principales.
+
+### A. Login / Registro
+
+* Campos: email, contraseña, recordar sesión.
+* Link a recuperación (reset password).
+* Validación y mensaje de error friendly.
+
+### B. Dashboard
+
+* KPIs: Proyectos activos, Pendientes de pago, Gastos mes, % avance promedio.
+* Lista de proyectos con tarjeta: nombre, % avance, presupuesto usado, botón rápido (ver proyecto).
+* Panel de notificaciones y tareas pendientes (aprobaciones, facturas sin pagar).
+
+### C. Vista proyecto (página principal)
+
+* Header con: nombre proyecto, dirección, fechas, estado y botones (Editar, Crear presupuesto, Exportar PDF).
+* Tabs: Resumen | Presupuesto | Avances | Gastos | Documentos | Contratistas | Reportes
+
+### D. Presupuesto (por proyecto)
+
+* Tabla principal: partidas con columnas (código, concepto, cantidad, unitario, subtotal, % avance, comprobantes).
+* Filtro por tipo (normal/adicional/extraordinario).
+* Acción por partida: ver documentos, registrar gasto, asignar contratista.
+
+### E. Gestión de gastos
+
+* Formulario rápido: seleccionar partida, monto, fecha, proveedor, adjuntar comprobante.
+* Lista con estados y botón de aprobar/pagar.
+
+### F. Documentos
+
+* Grid con thumbnails, tipo, fecha y proyecto/partida asociada.
+* Previsualización (PDF viewer embebido) y acciones (descargar, vincular, marcar como verificado).
+
+### G. Reportes y exportación
+
+* Reporte resumen del proyecto (suma presupuestos, gastado, % avance, desviación).
+* Exportar a PDF con attachments incluidos (job backend para generar PDF y notificar cuando listo).
+
+# 11. Gestión de documentos y archivos
+
+* Archivos subidos se guardan en S3 con prefijo por `company_id/project_id/`.
+* Archivos pesados (DWG) deben tener preview simplificado (thumbnail + link a descarga).
+* Uso de pre-signed URLs para subida directa desde frontend.
+* Metadatos en tabla `documents` (tipo, etiquetas, relacionado_con: budget_item/contractor).
+
+# 12. Seguridad, auditoría y conformidad
+
+**Autenticación y control de acceso:**
+
+* JWT con refresh tokens, rotación de refresh tokens.
+* Roles y permisos en backend con middleware de autorización.
+
+**Auditoría:**
+
+* Registrar en `audit_logs` todas las acciones críticas: aprobar pagos, borrar documentos, cambios en presupuestos.
+
+**Protección de datos:**
+
+* Encriptar datos sensibles at-rest si aplica (p.ej. documentos fiscales).
+* Backup diario de la DB y almacenamiento replicado para archivos.
+
+**Cumplimiento México:**
+
+* Preparar exportación de comprobantes en formatos compatibles con contabilidad local.
+* Manejar RFC y datos fiscales con cuidado.
+
+# 13. Observabilidad, backups y mantenimiento
+
+* Logs estructurados (JSON) con correlación por request-id.
+* Métricas y alertas (Prometheus + Grafana o servicios gestionados).
+* Backups: snapshot diario de Postgres + políticas de retención mínimo 30 días.
+* Healthchecks y endpoints `/health`.
+
+# 14. Tests, CI/CD y despliegue
+
+**Tests:**
+
+* Unit tests (Jest/Testing Library) para componentes y lógica.
+* E2E tests (Cypress) para flujos críticos: login, crear presupuesto, registrar gasto.
+
+**CI/CD:**
+
+* GitHub Actions: lint -> build -> test -> deploy.
+* Deploy del frontend a Vercel/Netlify.
+* Backend en contenedor Docker push a registry y despliegue en cloud provider.
+
+# 15. Roadmap de lanzamiento y backlog priorizado
+
+**MVP** (entregables):
+
+* Autenticación y roles.
+* Dashboard resumen.
+* CRUD Proyectos.
+* Presupuesto básico + partidas.
+* Registro de gastos con adjuntos.
+* Documentos (upload/preview).
+* Reporte resumen exportable.
+
+**Backlog (importante/alto impacto):**
+
+* Workflows de autorización.
+* Integración contable / exportación a contabilidad.
+* Notificaciones por correo y WhatsApp (integraciones externas).
+* PWA / app móvil.
+
+# 16. Criterios de aceptación y métricas de éxito
+
+**Criterios de aceptación (ejemplos):**
+
+* Un admin puede crear un proyecto y añadir un presupuesto con mínimo 1 partida.
+* Un supervisor puede subir un comprobante y este queda asociado a la partida correcta.
+* Reporte de proyecto genera PDF descargable con totales y anexos.
+
+**Métricas de éxito:**
+
+* Tiempo promedio desde registro de gasto hasta autorización (target: reducir 50% con la app).
+* Número de errores / tickets por mes.
+* Tasa de adopción (usuarios activos / usuarios invitados).
+
+# 17. Apéndice — Ejemplos de payloads y esquemas
+
+**Ejemplo: crear presupuesto**
+
+```json
+POST /api/projects/123/budgets
+{
+  "type": "normal",
+  "items": [
+    {"code":"B001","name":"Cimentacion","quantity":1,"unit":"lote","unit_price":2000000},
+    {"code":"B002","name":"Estructura","quantity":1,"unit":"lote","unit_price":1500000}
+  ]
+}
+```
+
+**Ejemplo: registrar gasto**
+
+```json
+POST /api/projects/123/expenses
+{
+  "budget_item_id":"bitem-uuid",
+  "amount":25000,
+  "date":"2025-12-21",
+  "type":"material",
+  "attachments":["https://s3.../receipt1.jpg"]
+}
+```
+
+---
+
+## Últimos comentarios y recomendaciones
+
+1. Empezar por un **MVP estrecho y sólido**: presupuesto, gastos, documentos y avance. Todo lo demás se escala.
+2. Dedicar especial atención a la **UX del presupuesto** (resúmenes y drill-down) y la **gestión de autorizaciones** (para evitar fraudes o errores contables).
+3. Implementar **audit logs** desde el inicio.
+4. Si quieres, puedo generar ahora:
+
+   * Un **spec OpenAPI** básico con los endpoints del MVP.
+   * Un **esqueleto de frontend en React + TypeScript** (estructura de carpetas y componentes básicos).
+
+---
+
+**Si quieres que lo convierta en PDF** o generar el OpenAPI / scaffold de frontend, dime cuál prefieres y lo dejo listo en el documento para que lo descargues.
